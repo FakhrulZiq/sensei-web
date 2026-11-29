@@ -15,6 +15,20 @@ export const dateLabel = (value: unknown) =>
       })
     : "—";
 export const amount = (value: unknown) => Number(value ?? 0) || 0;
+export function hexColour(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const colour = value.trim();
+  if (/^#[0-9a-f]{6}$/i.test(colour)) return colour;
+  if (/^#[0-9a-f]{3}$/i.test(colour)) return "#" + [...colour.slice(1)].map((character) => character.repeat(2)).join("");
+}
+export function contrastingText(hex: string) {
+  const linearChannel = (offset: number) => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * linearChannel(1) + 0.7152 * linearChannel(3) + 0.0722 * linearChannel(5);
+  return luminance >= 0.179 ? "#000" : "#fff";
+}
 export const pad = (value: number) => String(value).padStart(2, "0");
 export const nowIso = () => {
   const value = new Date();

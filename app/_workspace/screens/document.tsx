@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { UiIcon } from "../../ui-icon";
+import { PlanningHeading, PlanningProgress } from "../planning-ui";
 import type { Row } from "../types";
 
 type DocumentKind = "tax" | "will";
@@ -39,10 +41,16 @@ export function PlanningDocumentScreen({ kind, settings, onSave, busy }: {
       return value && typeof value === "object" && !Array.isArray(value) ? value : {};
     } catch { return {}; }
   });
-  const [saved, setSaved] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(() => JSON.stringify(draft));
+  const [saved, setSaved] = useState(Boolean(stored));
+  const currentDraft = JSON.stringify(draft);
+  const dirty = currentDraft !== savedDraft;
+  const fields = documentFields[kind];
+  const completed = fields.filter((field) => String(draft[field.key] ?? "").trim()).length;
+  const editField = (field: string, value: string) => setDraft((next) => ({ ...next, [field]: value }));
   const title = kind === "tax" ? "Tax organiser" : "Will organiser";
   const exportDocument = () => {
-    const lines = documentFields[kind].map((field) => `<section><h2>${escapeHtml(field.label)}</h2><p>${escapeHtml(draft[field.key] ?? "—").replaceAll("\n", "<br>")}</p></section>`).join("");
+    const lines = documentFields[kind].map((field) => `<section><h2>${escapeHtml(field.label)}</h2><p>${escapeHtml(String(draft[field.key] ?? "—")).replaceAll("\n", "<br>")}</p></section>`).join("");
     const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>SenSei ${title}</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:760px;margin:48px auto;color:#161616}h1{font-size:32px}h2{font-size:15px;margin-bottom:4px}section{border-top:1px solid #ddd;padding:12px 0}p{white-space:normal;margin-top:0}</style><h1>SenSei ${title}</h1><p>Prepared ${escapeHtml(new Date().toLocaleDateString("en-MY"))}</p>${lines}<p>This is a personal information summary for review. It is not a tax filing or executed legal document.</p></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
@@ -51,23 +59,43 @@ export function PlanningDocumentScreen({ kind, settings, onSave, busy }: {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return (
-    <>
-      <div className="page-head"><div><div className="eyebrow">PRIVATE PLANNING</div><h1>{title}</h1><div className="subtitle">Keep your information together and export a copy for review.</div></div></div>
-      <section className="card document-form">
-        <div className="banner">Your answers sync as encrypted SenSei settings. The exported file is unencrypted, so save it somewhere you trust.</div>
-        <div className="form-grid">
-          {documentFields[kind].map((field) => <div className={`field ${field.multiline ? "full" : ""}`} key={field.key}>
-            <label htmlFor={`${kind}-${field.key}`}>{field.label}</label>
-            {field.multiline ? <textarea id={`${kind}-${field.key}`} value={draft[field.key] ?? ""} onChange={(event) => { setDraft({ ...draft, [field.key]: event.target.value }); setSaved(false); }} /> : <input id={`${kind}-${field.key}`} value={draft[field.key] ?? ""} onChange={(event) => { setDraft({ ...draft, [field.key]: event.target.value }); setSaved(false); }} />}
-          </div>)}
+  return <>
+    <PlanningHeading title={title} icon={kind} detail="Keep your information together and export a copy for review.">
+      <button type="button" className="button" onClick={exportDocument}>Download summary</button>
+    </PlanningHeading>
+    <div className="planning-document-layout">
+      <form id={`${kind}-organiser`} className="planning-stack" onSubmit={async (event) => {
+        event.preventDefault();
+        if (await onSave({ key: settingKey, value: currentDraft })) {
+          setSavedDraft(currentDraft);
+          setSaved(true);
+        }
+      }}>
+        {[
+          { title: "Personal details", fields: fields.filter((field) => !field.multiline) },
+          { title: kind === "tax" ? "Tax notes and documents" : "Estate details", fields: fields.filter((field) => field.multiline) },
+        ].map((section) => <section className="card planning-form-card" key={section.title}>
+          <h2 className="card-title">{section.title}</h2>
+          <div className="form-grid">
+            {section.fields.map((field) => <div className={`field${field.multiline ? " full" : ""}`} key={field.key}>
+              <label htmlFor={`${kind}-${field.key}`}>{field.label}</label>
+              {field.multiline ? <textarea id={`${kind}-${field.key}`} value={draft[field.key] ?? ""} onChange={(event) => editField(field.key, event.target.value)} />
+                : <input id={`${kind}-${field.key}`} value={draft[field.key] ?? ""} onChange={(event) => editField(field.key, event.target.value)} />}
+            </div>)}
+          </div>
+        </section>)}
+        <div className="planning-form-actions"><button type="submit" className="button primary" disabled={busy}>Save answers</button></div>
+      </form>
+      <aside className="card planning-document-status">
+        <div className="report-section-head"><h2 className="card-title">Worksheet progress</h2>
+          <span className="planning-status" data-tone={dirty ? "warning" : saved ? "positive" : undefined} role="status">
+            {dirty ? "Unsaved changes" : saved ? "Saved" : "Draft"}
+          </span>
         </div>
-        <div className="modal-actions">
-          {saved && <span className="muted" role="status">Saved and synced</span>}
-          <button className="button" onClick={exportDocument}>Download summary</button>
-          <button className="button primary" disabled={busy} onClick={async () => { if (await onSave({ key: settingKey, value: JSON.stringify(draft) })) setSaved(true); }}>Save answers</button>
-        </div>
-      </section>
-    </>
-  );
+        <p className="subtitle">{completed} of {fields.length} fields filled</p>
+        <PlanningProgress label="Worksheet progress" amount={completed} target={fields.length} sensitive={false} />
+        <div className="planning-private-note"><UiIcon name="lock" size={17} /><p>Your answers sync as encrypted SenSei settings. The exported file is unencrypted, so save it somewhere you trust.</p></div>
+      </aside>
+    </div>
+  </>;
 }

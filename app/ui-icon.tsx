@@ -6,7 +6,8 @@ export type IconName =
   | "weekly" | "ai" | "tax" | "will" | "receipts" | "payments"
   | "history" | "aliases" | "preferences" | "profile" | "devices" | "plans"
   | "refresh" | "logout" | "sun" | "moon" | "eye" | "eye-off"
-  | "arrow-up-right" | "edit" | "trash" | "close" | "plus";
+  | "chevron-down" | "sliders" | "map" | "menu" | "search" | "chevron" | "arrow-down-left" | "lock"
+  | "arrow-up-right" | "edit" | "trash" | "close" | "plus" | "heatmap";
 
 export function UiIcon({ name, size = 18, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -40,11 +41,20 @@ export function UiIcon({ name, size = 18, ...props }: SVGProps<SVGSVGElement> & 
     case "moon": shape = <path d="M20 15.5A8 8 0 0 1 8.5 4 8 8 0 1 0 20 15.5z"/>; break;
     case "eye": shape = <><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></>; break;
     case "eye-off": shape = <><path d="m3 3 18 18M10 6.2A12 12 0 0 1 12 6c6 0 10 6 10 6a14 14 0 0 1-3.1 3.4M6.2 6.2C3.5 8 2 12 2 12s4 6 10 6c1.3 0 2.6-.3 3.7-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></>; break;
+    case "map": shape = <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>; break;
+    case "menu": shape = <path d="M4 6h16M4 12h16M4 18h16"/>; break;
+    case "search": shape = <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></>; break;
+    case "chevron-down": shape = <path d="m6 9 6 6 6-6"/>; break;
+    case "sliders": shape = <><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--surface)"/><circle cx="15" cy="17" r="2" fill="var(--surface)"/></>; break;
+    case "chevron": shape = <path d="m9 6 6 6-6 6"/>; break;
+    case "arrow-down-left": shape = <path d="M19 5 5 19m0-11v11h11"/>; break;
+    case "lock": shape = <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></>; break;
     case "arrow-up-right": shape = <><path d="M5 19 19 5M8 5h11v11"/></>; break;
     case "edit": shape = <><path d="M4 20h4l11-11-4-4L4 16zM13 7l4 4"/></>; break;
     case "trash": shape = <><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/></>; break;
     case "close": shape = <path d="M5 5 19 19M19 5 5 19"/>; break;
     case "plus": shape = <path d="M12 4v16M4 12h16"/>; break;
+    case "heatmap": shape = <><path d="M12 22a7 7 0 0 0 7-7c0-4-3-7-6-10 0 3-2 5-3 6-.5-2-1.5-3-2-3-2 3-3 5-3 7a7 7 0 0 0 7 7Z"/><path d="M12 22a3 3 0 0 0 3-3c0-2-2-3-3-5-1 2-3 3-3 5a3 3 0 0 0 3 3Z"/></>; break;
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...common} {...props}>{shape}</svg>;
 }

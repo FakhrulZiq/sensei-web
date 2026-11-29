@@ -37,6 +37,7 @@ export async function startLink(
     margin: 1,
     color: { dark: "#1c2925", light: "#ffffff" },
   });
+  if (cancelled()) return "cancelled";
   onQr(qrText, image, created.expiresAt);
   const { sessionId } = decodeLinkQr(qrText);
   while (Date.now() < Date.parse(created.expiresAt) && !cancelled()) {
@@ -64,6 +65,7 @@ export async function startLink(
       }
       throw error;
     }
+    if (cancelled()) return "cancelled";
     if (status.status === "PENDING") continue;
     if (!status.approval || !status.uid || !status.customToken)
       throw new Error(

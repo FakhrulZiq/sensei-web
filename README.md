@@ -16,7 +16,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3001`, choose **Link with phone**, then scan the code from SenSei → Backup → Link a browser. The phone asks for confirmation before it shares the data key. QR sessions expire after two minutes. The browser Firebase login and data key are stored in browser persistent storage until sign-out; a phone can revoke the browser from Backup → Manage linked browsers.
+Open `http://localhost:3001`, choose **Show QR code**, then scan the code from SenSei → Backup → Link a browser. The phone asks for confirmation before it shares the data key. QR sessions expire after two minutes. The browser Firebase login and data key are stored in browser persistent storage until sign-out; a phone can revoke the browser from Backup → Manage linked browsers.
 
 ## Data and privacy
 
@@ -25,6 +25,13 @@ Open `http://localhost:3001`, choose **Link with phone**, then scan the code fro
 - Edits are encrypted with the shared `sensei-crypto` package before `/sync/push`. The backend never receives plaintext finance records.
 - The browser stores the data key and decrypted cache in IndexedDB. Use **Sign out** to clear both. Removing site data also clears the local browser key.
 - Receipt images already kept in cloud storage can be viewed after local decryption. New receipt capture and upload remain in the phone app.
+
+## Budget workspace
+
+- **Plan** opens Budget Review. Select a cycle, compare it with another one, inspect the qualifying transactions for a category, and export the totals and source rows. Save a snapshot to preserve the limits and dates for that cycle.
+- **Insights** shares date, account, category, merchant, and transaction-type filters across reports. Saved filters, budget snapshots, and Planning Records sync as encrypted settings.
+- **Forecast** uses recorded balances and scheduled obligations. Scenario changes stay in the forecast. Planning Records supports manually entered statement lines, pot movements, loan terms, allocations, household budgets, and approval notes within the signed-in account.
+- **Spending map** uses locations already saved on transactions. Pins and the heat layer are drawn in the browser. The basemap uses OpenFreeMap and Esri tiles. A basic map with OpenStreetMap street tiles or Esri satellite tiles is available if the WebGL map cannot load. Development and production build scripts prepare the matching MapLibre worker automatically.
 
 ## Shared crypto updates
 

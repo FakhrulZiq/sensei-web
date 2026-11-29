@@ -13,7 +13,7 @@ import { getBrowserAuth, getBrowserStorage } from "../lib/firebase";
 import { api, ApiError } from "../lib/api";
 import { startLink } from "../lib/link";
 import { deleteAndPush, pullAll, saveAndPush } from "../lib/sync";
-import { clearVault, getKey, listRows } from "../lib/vault";
+import { clearVault, getKey, getMeta, listRows } from "../lib/vault";
 import { EMPTY_CATALOG, loadCatalog, type CatalogManifest } from "../lib/catalog";
 import {
   TABLE_LABELS,
@@ -22,19 +22,28 @@ import {
   type TableName,
 } from "../lib/tables";
 
-import { amount, monthNow, nowIso, pad } from "./_workspace/format";
+import { amount, nowIso } from "./_workspace/format";
+import { accountBalance, addDays, budgetPayday, budgetWindow, currentCycle, filteredRows, todayKey, totals, validDay } from "./_workspace/analytics";
+import { SpendingMapScreen } from "./_workspace/screens/spending-map";
+import { CommitmentsReport, ForecastScreen } from "./_workspace/screens/forecast";
+import { PlanningRecordsScreen } from "./_workspace/screens/planning-records";
+import { ReportDrilldown } from "./_workspace/screens/report-drilldown";
 import { defaults } from "./_workspace/defaults";
-import { groups, isScreen } from "./_workspace/navigation";
+import { entityPath, groups, isEntityTable, isScreen, screenPath } from "./_workspace/navigation";
+import { Dialog } from "./_workspace/dialog";
 import { WorkspaceShell } from "./_workspace/workspace-shell";
 import type { Row, Screen, Session } from "./_workspace/types";
 import { SummaryScreen } from "./_workspace/screens/home";
 import { LinkScreen } from "./_workspace/screens/link";
+import { NotificationsScreen } from "./_workspace/screens/notifications";
+import { TransactionDetail } from "./_workspace/screens/transaction-detail";
 import { ReportsScreen } from "./_workspace/screens/reports";
 import { WeeklyRecapScreen } from "./_workspace/screens/weekly-recap";
 import { PreviewScreen } from "./_workspace/screens/preview";
 import { PlanningDocumentScreen } from "./_workspace/screens/document";
 import { BudgetsScreen } from "./_workspace/screens/budgets";
 import { RecordsScreen } from "./_workspace/screens/records";
+import { EntityDetailScreen } from "./_workspace/screens/entity-detail";
 import { RecordEditor } from "./_workspace/screens/record-editor";
 import { PreferencesScreen } from "./_workspace/screens/preferences";
 import { ProfileScreen } from "./_workspace/screens/profile";
@@ -61,7 +70,7 @@ const browserLabel = () => {
   return `${browser} on ${system}`;
 };
 
-export default function Dashboard({ initialScreen = "summary" }: { initialScreen?: Screen }) {
+export default function Dashboard({ initialScreen = "summary", initialEntityId }: { initialScreen?: Screen; initialEntityId?: string }) {
   const [user, setUser] = useState<User | null>(null);
   const [key, setKey] = useState<{
     uid: string;
@@ -74,14 +83,40 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
   );
   const [catalog, setCatalog] = useState<CatalogManifest>(EMPTY_CATALOG);
   const [screen, setScreenState] = useState<Screen>(initialScreen);
-  const setScreen = useCallback((next: Screen) => {
+  const [entityId, setEntityId] = useState(initialEntityId);
+  const [navigationId, setNavigationId] = useState(0);
+  const setScreen = useCallback((next: Screen, query = "", nextEntityId?: string) => {
     setScreenState(next);
-    window.history.pushState({}, "", next === "summary" ? "/" : `/${next}`);
+    const isDetail = nextEntityId !== undefined && isEntityTable(next);
+    setEntityId(isDetail ? nextEntityId : undefined);
+    setError("");
+    setSearch("");
+    setSearchRequest(0);
+    setSelectedTransaction(null);
+    setDrilldown(null);
+    const path = isDetail ? entityPath(next, nextEntityId, query) : screenPath(next) + (query ? `?${query}` : "");
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.pushState(null, "", path);
+      setNavigationId((id) => id + 1);
+      window.scrollTo(0, 0);
+      document.getElementById("main-content")?.focus({ preventScroll: true });
+    }
   }, []);
   useEffect(() => {
     const onPopState = () => {
-      const slug = decodeURIComponent(window.location.pathname.slice(1));
+      const [slug, id, extra] = window.location.pathname.slice(1).replace(/\/$/, "").split("/");
+      setSearch("");
+      setError("");
+      setSelectedTransaction(null);
+      setDrilldown(null);
+      setSearchRequest(0);
       setScreenState(isScreen(slug) ? slug : "summary");
+      let detailId: string | undefined;
+      if (isEntityTable(slug) && id && !extra) {
+        try { detailId = decodeURIComponent(id); } catch { /* Invalid URL segment. */ }
+      }
+      setEntityId(detailId);
+      setNavigationId((id) => id + 1);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -94,7 +129,14 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
   const [expiresAt, setExpiresAt] = useState("");
   const [linkMessage, setLinkMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [searchRequest, setSearchRequest] = useState(0);
+  const searchSequence = useRef(0);
+  const [selectedTransaction, setSelectedTransaction] = useState<Row | null>(null);
+  const [drilldown, setDrilldown] = useState<{ title: string; transactions: Row[] } | null>(null);
+  const [syncStatus, setSyncStatus] = useState<{ lastSyncAt?: string; unreadable?: number }>({});
+  const inspectRows = (title: string, transactions: Row[]) => setDrilldown({ title, transactions });
   const [month, setMonth] = useState("");
+  const [today, setToday] = useState("2000-01-01");
   const monthManuallySelected = useRef(false);
   const [darkMode, setDarkMode] = useState(false);
   const [privacyMode, setPrivacyMode] = useState(false);
@@ -110,8 +152,12 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
     photoUrl: string;
   }>({ displayName: "", photoUrl: "" });
   const [receiptUrl, setReceiptUrl] = useState("");
+  const closeReceipt = () => {
+    URL.revokeObjectURL(receiptUrl);
+    setReceiptUrl("");
+  };
   const linkAttempt = useRef(0);
-  const autoLinkStarted = useRef(false);
+
   const [linkNow, setLinkNow] = useState(0);
   const loadSessions = useCallback(async () => {
     try {
@@ -126,13 +172,18 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
 
   const refreshRows = useCallback(async (uid: string) => {
     const next = {} as Record<TableName, Row[]>;
-    for (const table of TABLES) next[table] = await listRows(uid, table);
+    const [meta, cached] = await Promise.all([getMeta(uid), Promise.all(TABLES.map((table) => listRows(uid, table)))]);
+    setSyncStatus({
+      lastSyncAt: typeof meta?.lastSyncAt === "string" ? meta.lastSyncAt : undefined,
+      unreadable: typeof meta?.unreadable === "number" ? meta.unreadable : undefined,
+    });
+    TABLES.forEach((table, index) => { next[table] = cached[index]; });
     setRows(next);
   }, []);
 
-  useEffect(
-    () =>
-      onAuthStateChanged(getBrowserAuth(), async (current) => {
+  useEffect(() => {
+    try {
+      return onAuthStateChanged(getBrowserAuth(), async (current) => {
         setUser(current);
         setKey(null);
         setError("");
@@ -169,9 +220,15 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
         } finally {
           setLoading(false);
         }
-      }),
-    [refreshRows],
-  );
+      });
+    } catch (cause) {
+      const frame = requestAnimationFrame(() => {
+        setError(cause instanceof Error ? cause.message : "Could not start browser sign-in.");
+        setLoading(false);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [refreshRows]);
 
   useEffect(() => {
     if (!toast) return;
@@ -181,7 +238,7 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
   useEffect(() => {
     let active = true;
     void loadCatalog().then((manifest) => {
-      if (active) setCatalog(manifest);
+      if (active && Array.isArray(manifest?.banks) && Array.isArray(manifest?.brands)) setCatalog(manifest);
     }).catch(() => {
       // Names and monograms remain usable when the public catalog is offline.
     });
@@ -189,7 +246,7 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
   }, []);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      setMonth(monthNow());
+      setToday(todayKey());
       setDarkMode(localStorage.getItem("sensei.web.darkMode") === "true");
       setPrivacyMode(localStorage.getItem("sensei.web.privacyMode") === "true");
       setAppearanceLoaded(true);
@@ -218,104 +275,22 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
     return () => window.clearInterval(timer);
   }, [user, key]);
 
-  const selectedTable = TABLES.includes(screen as TableName)
+  const selectedTable = screen !== "notifications" && TABLES.includes(screen as TableName)
     ? (screen as TableName)
     : null;
-  const paydayDay = Number(JSON.parse(String(rows.settings?.find((row) => row.key === "paydayDay")?.value ?? "null"))) || null;
-  const paydayCycleEnabled = JSON.parse(String(rows.settings?.find((row) => row.key === "budgetFromPayday")?.value ?? "false")) === true && !!paydayDay;
-  useEffect(() => {
-    if (!user || loading || !month || !paydayCycleEnabled || !paydayDay || monthManuallySelected.current) return;
-    const today = new Date();
-    const actualPayday = Math.min(paydayDay, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate());
-    if (today.getDate() < actualPayday || month !== monthNow()) return;
-    const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-    setMonth(`${nextMonth.getFullYear()}-${pad(nextMonth.getMonth() + 1)}`);
-  }, [user, loading, month, paydayCycleEnabled, paydayDay]);
+  const paydayDay = budgetPayday(rows.settings);
+  const activeMonth = monthManuallySelected.current && month ? month : currentCycle(today, paydayDay);
+  const activeWindow = useMemo(() => budgetWindow(activeMonth, paydayDay), [activeMonth, paydayDay]);
   const selectMonth = (value: string) => {
+    if (!validDay(`${value}-01`)) return;
     monthManuallySelected.current = true;
     setMonth(value);
   };
-  const [selectedYear, selectedMonth] = month.split("-").map(Number);
-  const cycleDate = (year: number, monthIndex: number, day: number) => {
-    const lastDay = new Date(year, monthIndex + 1, 0).getDate();
-    return new Date(year, monthIndex, Math.min(day, lastDay));
-  };
-  const selectedPayday = paydayCycleEnabled ? cycleDate(selectedYear, selectedMonth - 1, paydayDay) : null;
-  const cycleStart = paydayCycleEnabled
-    ? cycleDate(selectedYear, selectedMonth - 2, paydayDay)
-    : new Date(selectedYear, selectedMonth - 1, 1);
-  const cycleEnd = paydayCycleEnabled
-    ? selectedPayday!
-    : new Date(selectedYear, selectedMonth, 1);
-  const cycleLastDay = new Date(cycleEnd.getFullYear(), cycleEnd.getMonth(), cycleEnd.getDate() - 1);
-  const cycleLabel = `${cycleStart.getDate()} ${cycleStart.toLocaleDateString("en-MY", { month: "short" })} – ${cycleLastDay.getDate()} ${cycleLastDay.toLocaleDateString("en-MY", { month: "short" })} ${cycleLastDay.getFullYear()}`;
-  const rangeStart = `${cycleStart.getFullYear()}-${pad(cycleStart.getMonth() + 1)}-${pad(cycleStart.getDate())}`;
-  const rangeEnd = `${cycleEnd.getFullYear()}-${pad(cycleEnd.getMonth() + 1)}-${pad(cycleEnd.getDate())}`;
-  const monthRows = useMemo(() => rows.transactions?.filter((row) => {
-    const date = String(row.occurred_at ?? "").slice(0, 10);
-    return date >= rangeStart && date < rangeEnd;
-  }) ?? [], [rows.transactions, rangeStart, rangeEnd]);
-  const spent = monthRows
-    .filter((row) => row.type === "expense")
-    .reduce((total, row) => total + amount(row.amount_sen), 0);
-  const income = monthRows
-    .filter((row) => row.type === "income")
-    .reduce((total, row) => total + amount(row.amount_sen), 0);
-  const expenses = monthRows.filter((row) => row.type === "expense");
-  const categories = rows.categories ?? EMPTY_ROWS;
-  const categoryTotals = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of expenses)
-      map.set(
-        String(row.category_id ?? "none"),
-        (map.get(String(row.category_id ?? "none")) ?? 0) +
-          amount(row.amount_sen),
-      );
-    return [...map.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
-      .map(([categoryId, total]) => {
-        const category = categories.find((item) => item.id === categoryId);
-        return {
-          name: String(
-            category?.name ??
-              (categoryId === "none" ? "Uncategorised" : "Category"),
-          ),
-          colour: String(category?.colour ?? "#9FB3A0"),
-          total,
-        };
-      });
-  }, [expenses, categories]);
-  const accountBalances = useMemo(
-    () =>
-      (rows.accounts ?? [])
-        .map((account) => {
-          let balance =
-            amount(account.opening_balance_sen) *
-            (account.type === "credit" ? -1 : 1);
-          for (const tx of rows.transactions ?? []) {
-            const value = amount(tx.amount_sen);
-            if (tx.account_id === account.id) {
-              if (tx.type === "income") balance += value;
-              else if (
-                tx.type === "expense" ||
-                tx.type === "transfer" ||
-                tx.type === "repayment"
-              )
-                balance -= value;
-            }
-            if (
-              tx.to_account_id === account.id &&
-              (tx.type === "transfer" || tx.type === "repayment")
-            )
-              balance += value;
-          }
-          return { ...account, balance };
-        })
-        .sort((a, b) => amount(b.balance) - amount(a.balance)),
-    [rows.accounts, rows.transactions],
-  );
-
+  const monthRows = useMemo(() => filteredRows(rows.transactions ?? EMPTY_ROWS, activeWindow), [rows.transactions, activeWindow]);
+  const { expense: spent, income } = totals(monthRows);
+  const accountBalances = useMemo(() => (rows.accounts ?? []).map<Row>((account) => ({
+    ...account, balance: accountBalance(account, rows.transactions ?? EMPTY_ROWS, addDays(today, 1)),
+  })).sort((a, b) => amount(b.balance) - amount(a.balance)), [rows.accounts, rows.transactions, today]);
   const recent = useMemo(
     () =>
       [...(rows.transactions ?? [])]
@@ -325,28 +300,6 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
         .slice(0, 8),
     [rows.transactions],
   );
-  const chartData = useMemo(() => {
-    if (!month) return [];
-    const days: Date[] = [];
-    for (const date = new Date(cycleStart); date < cycleEnd; date.setDate(date.getDate() + 1)) {
-      days.push(new Date(date));
-    }
-    return days.map((date) => {
-      const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-      const value = (rows.transactions ?? [])
-        .filter(
-          (row) =>
-            String(row.occurred_at ?? "").slice(0, 10) === day &&
-            row.type === "expense",
-        )
-        .reduce((sum, row) => sum + amount(row.amount_sen), 0);
-      return {
-        label: String(date.getDate()),
-        value,
-      };
-    });
-  }, [rows.transactions, month, cycleStart, cycleEnd]);
-
   const linkBrowser = useCallback(async () => {
     const attempt = ++linkAttempt.current;
     setError("");
@@ -357,12 +310,13 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
       const result = await startLink(
         browserLabel(),
         (_text, image, expiry) => {
+          if (linkAttempt.current !== attempt) return;
           setQr(image);
           setExpiresAt(expiry);
           setLinkNow(Date.now());
           setLinkMessage("Scan this code with SenSei on your phone.");
         },
-        setLinkMessage,
+        (message) => { if (linkAttempt.current === attempt) setLinkMessage(message); },
         () => linkAttempt.current !== attempt,
       );
       if (linkAttempt.current !== attempt) return;
@@ -398,14 +352,11 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
       );
     }
   }, [refreshRows]);
-  useEffect(() => {
-    if (loading || (user && key) || autoLinkStarted.current) return;
-    autoLinkStarted.current = true;
-    void linkBrowser();
-  }, [loading, user, key, linkBrowser]);
   const cancelQr = () => {
     linkAttempt.current += 1;
     setQr("");
+    setError("");
+    setExpiresAt("");
     setLinkMessage("");
   };
   const expiredQr = Boolean(
@@ -414,7 +365,7 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
       (linkMessage === "expired" ||
         (linkNow > 0 && linkNow >= Date.parse(expiresAt))),
   );
-  const refreshableQr = expiredQr || linkMessage === "missing";
+  const refreshableQr = expiredQr || linkMessage === "missing" || Boolean(qr && error);
   const secondsLeft = expiresAt
     ? Math.max(0, Math.ceil((Date.parse(expiresAt) - linkNow) / 1000))
     : 0;
@@ -437,10 +388,18 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
     }
   };
   const signOutBrowser = async () => {
-    if (key) await clearVault(key.uid);
-    setKey(null);
-    setRows({} as Record<TableName, Row[]>);
-    await signOut(getBrowserAuth());
+    setError("");
+    try {
+      if (key) await clearVault(key.uid);
+      await signOut(getBrowserAuth());
+      setKey(null);
+      setRows({} as Record<TableName, Row[]>);
+      setEditing(null);
+      setSelectedTransaction(null);
+      closeReceipt();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not sign out.");
+    }
   };
   const saveRow = async (table: TableName, row: Row, original?: Row) => {
     if (!key) return false;
@@ -571,7 +530,22 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
     }
   };
 
-  if (!user || !key) return <LinkScreen error={error} qr={qr} linkMessage={linkMessage} refreshableQr={refreshableQr} expiredQr={expiredQr} secondsLeft={secondsLeft} refreshQr={refreshQr} cancelQr={cancelQr} />;
+  const addRecord = (table: TableName) => {
+    setError("");
+    if (table === "settings") {
+      const existing = rows.settings?.find((row) => row.key === "monthlyBudgetSen");
+      setEditing({ table, row: { ...(existing ?? { key: "monthlyBudgetSen", value: "0" }) }, original: existing });
+      return;
+    }
+    const row = defaults(table);
+    if (table === "transactions") {
+      const account = accountBalances.find((item) => Number(item.is_main)) ?? accountBalances[0];
+      row.account_id = account?.id ?? "";
+    }
+    setEditing({ table, row });
+  };
+
+  if (!user || !key) return <LinkScreen loading={loading} error={error} qr={qr} linkMessage={linkMessage} refreshableQr={refreshableQr} expiredQr={expiredQr} secondsLeft={secondsLeft} refreshQr={refreshQr} cancelQr={cancelQr} />;
 
   if (loading)
     return (
@@ -583,7 +557,11 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
       </div>
     );
 
-  const pageName = groups.flatMap((group) => group.items).find((item) => item.id === screen)?.label ?? (selectedTable ? TABLE_LABELS[selectedTable] : screen === "ai-budget" ? "AI budget" : screen === "plans" ? "Plans" : "Home");
+  const openReportReceipt = async (row: Row) => {
+    try { await showReceipt(row, key.uid, key.dek, setReceiptUrl); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open receipt."); }
+  };
+  const pageName = groups.flatMap((group) => group.items).find((item) => item.id === screen)?.label ?? (selectedTable ? TABLE_LABELS[selectedTable] : screen === "notifications" ? "Notifications" : screen === "profile" ? "Profile" : screen === "ai-budget" ? "AI budget" : screen === "plans" ? "Plans" : "Home");
   return (
     <>
       <WorkspaceShell
@@ -594,75 +572,73 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
         privacyMode={privacyMode}
         darkMode={darkMode}
         busy={busy}
-        onNavigate={(next) => { setScreen(next); setError(""); setSearch(""); }}
+        unread={(rows.notifications ?? []).filter((row) => !row.read_at).length}
+        onNavigate={setScreen}
         onSync={refreshEverything}
         onSignOut={signOutBrowser}
-        onPrivacy={() => setPrivacyMode((value) => !value)}
         onTheme={() => setDarkMode((value) => !value)}
-        onAddTransaction={() => setEditing({ table: "transactions", row: defaults("transactions") })}
+        onAddTransaction={() => addRecord("transactions")}
+        onSearch={() => { setScreen("transactions"); setSearchRequest(++searchSequence.current); }}
       >
-          {error && <div className="inline-error">{error}</div>}
+          {error && <div className="inline-error" role="alert">{error}</div>}
           {screen === "summary" && (
             <SummaryScreen
               catalog={catalog}
-              month={month}
-              setMonth={selectMonth}
               spent={spent}
               income={income}
-              categories={categoryTotals}
               accounts={accountBalances}
-              recent={recent}
-              chartData={chartData}
+              recent={recent.slice(0, 6)}
               rows={rows}
-              paydayCycleEnabled={paydayCycleEnabled}
-              cycleLabel={cycleLabel}
+              range={activeWindow}
+              userName={user.displayName || ""}
+              privacyMode={privacyMode}
+              onPrivacy={() => setPrivacyMode((value) => !value)}
               onNavigate={setScreen}
+              onAdd={addRecord}
+              onTransaction={setSelectedTransaction}
+              onInspect={inspectRows}
+              onPot={(row) => setEditing({ table: "pots", row, original: row })}
             />
           )}
-          {screen === "reports" && (
-            <ReportsScreen
-              catalog={catalog}
-              month={month}
-              setMonth={selectMonth}
-              rows={rows}
-              categories={categoryTotals}
-              spent={spent}
-              income={income}
-            />
-          )}
-          {screen === "weekly-recap" && <WeeklyRecapScreen rows={rows} catalog={catalog} />}
+          {syncStatus.unreadable ? <p role="status" className="banner">{syncStatus.unreadable} records could not be read during sync. Totals may be incomplete.</p> : null}
+          {screen === "reports" && <ReportsScreen key={navigationId}
+            catalog={catalog} range={activeWindow} rows={rows} onNavigate={setScreen} privacyMode={privacyMode}
+            onInspect={inspectRows} onReceipt={openReportReceipt} onSave={(row) => saveRow("settings", row)} busy={busy} syncAt={syncStatus.lastSyncAt}
+          />}
+          {screen === "map" && <SpendingMapScreen key={navigationId} rows={rows} range={activeWindow} catalog={catalog} darkMode={darkMode} privacyMode={privacyMode} onTransaction={setSelectedTransaction} />}
+          {screen === "planning-records" && <PlanningRecordsScreen rows={rows} busy={busy} onSave={(row) => saveRow("settings", row)} onTransaction={setSelectedTransaction} />}
+          {screen === "forecast" && <ForecastScreen rows={rows} onTransaction={setSelectedTransaction} />}
+          {screen === "commitments" && <CommitmentsReport rows={rows} range={activeWindow} onTransaction={setSelectedTransaction} onAdd={() => addRecord("commitments")} onNavigate={setScreen} />}
+          {screen === "weekly-recap" && <WeeklyRecapScreen rows={rows} catalog={catalog} privacyMode={privacyMode} onInspect={inspectRows} onTransaction={setSelectedTransaction} />}
           {screen === "ai-budget" && <PreviewScreen kind="ai" onNavigate={setScreen} />}
           {screen === "plans" && <PreviewScreen kind="plans" onNavigate={setScreen} />}
-          {screen === "tax" && <PlanningDocumentScreen kind="tax" settings={rows.settings ?? []} onSave={(row) => saveRow("settings", row)} busy={busy} />}
-          {screen === "will" && <PlanningDocumentScreen kind="will" settings={rows.settings ?? []} onSave={(row) => saveRow("settings", row)} busy={busy} />}
-          {screen === "budgets" && (
-            <BudgetsScreen
-              month={month}
-              rows={rows}
-              spent={spent}
-              onEdit={(table, row) =>
-                setEditing({ table, row: { ...row }, original: row })
-              }
-              onAdd={() =>
-                setEditing({ table: "settings", row: { key: "monthlyBudgetSen", value: "0" } })
-              }
-            />
-          )}
-          {selectedTable && (
+          {screen === "tax" && <PlanningDocumentScreen key="tax" kind="tax" settings={rows.settings ?? []} onSave={(row) => saveRow("settings", row)} busy={busy} />}
+          {screen === "will" && <PlanningDocumentScreen key="will" kind="will" settings={rows.settings ?? []} onSave={(row) => saveRow("settings", row)} busy={busy} />}
+          {screen === "notifications" && <NotificationsScreen rows={rows.notifications ?? []} busy={busy} onRead={(row) => void saveRow("notifications", { ...row, read_at: nowIso() }, row)} />}
+          {(screen === "budgets" || screen === "plan") && <BudgetsScreen
+            month={activeMonth} setMonth={selectMonth} rows={rows} onAdd={() => addRecord("settings")}
+            onEdit={(table, row) => setEditing({ table, row: { ...row }, original: row.__recordId ? row : undefined })}
+            onInspect={inspectRows} onSave={(row) => saveRow("settings", row)} busy={busy}
+          />}
+          {isEntityTable(screen) && entityId !== undefined && <EntityDetailScreen
+            key={`${screen}:${entityId}:${navigationId}`} table={screen} entityId={entityId} rows={rows} range={activeWindow}
+            catalog={catalog} darkMode={darkMode} privacyMode={privacyMode} onBack={(query) => setScreen(screen, query)}
+            onTransaction={setSelectedTransaction} />}
+          {selectedTable && entityId === undefined && (
             <RecordsScreen
+              key={`${selectedTable}:${navigationId}`}
+              searchRequest={selectedTable === "transactions" ? searchRequest : 0}
               catalog={catalog}
               table={selectedTable}
               uid={user.uid}
               rows={rows[selectedTable] ?? []}
-              allRows={rows}
+              allRows={selectedTable === "accounts" ? { ...rows, accounts: accountBalances } : rows}
+              range={activeWindow}
               query={search}
               setQuery={setSearch}
-              onAdd={() =>
-                setEditing({
-                  table: selectedTable,
-                  row: defaults(selectedTable),
-                })
-              }
+              onAdd={() => selectedTable === "settings"
+                ? setEditing({ table: "settings", row: defaults("settings") })
+                : addRecord(selectedTable)}
               onEdit={(row) =>
                 setEditing({
                   table: selectedTable,
@@ -671,15 +647,10 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
                 })
               }
               onDelete={(row) => deleteRow(selectedTable, row)}
-              onReceipt={async (row) => {
-                try {
-                  await showReceipt(row, key.uid, key.dek, setReceiptUrl);
-                } catch (e) {
-                  setError(
-                    e instanceof Error ? e.message : "Could not open receipt.",
-                  );
-                }
-              }}
+              onReceipt={openReportReceipt}
+              onOpenTransactions={(query) => setScreen("transactions", query)}
+              onOpenEntity={(id, query) => setScreen(selectedTable, query, id)}
+              onMap={(row) => setScreen("map", new URLSearchParams({ transaction: String(row.id) }).toString())}
             />
           )}
           {screen === "preferences" && (
@@ -704,6 +675,8 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
               value={profile}
               setValue={setProfile}
               onSave={async () => {
+                setBusy(true);
+                setError("");
                 try {
                   await updateProfile(user, {
                     displayName: profile.displayName || null,
@@ -729,8 +702,16 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
                       ? e.message
                       : "Could not update profile.",
                   );
+                } finally {
+                  setBusy(false);
                 }
               }}
+              darkMode={darkMode}
+              privacyMode={privacyMode}
+              busy={busy}
+              onTheme={() => setDarkMode((value) => !value)}
+              onPrivacy={() => setPrivacyMode((value) => !value)}
+              onNavigate={setScreen}
               onDelete={async () => {
                 if (
                   !window.confirm(
@@ -761,18 +742,35 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
               loadSessions={loadSessions}
               onRevoke={async (session) => {
                 if (!window.confirm(`Sign out ${session.label}?`)) return;
-                await api(
-                  `/key-links/sessions/${encodeURIComponent(session.id)}`,
-                  {},
-                  "DELETE",
-                );
-                setSessions((items) =>
-                  items.filter((item) => item.id !== session.id),
-                );
-                const claims = (await user.getIdTokenResult()).claims;
-                if (claims.webSessionId === session.id) await signOutBrowser();
-                else setToast("Browser session revoked");
+                try {
+                  const claims = (await user.getIdTokenResult()).claims;
+                  await api(`/key-links/sessions/${encodeURIComponent(session.id)}`, {}, "DELETE");
+                  setSessions((items) => items.filter((item) => item.id !== session.id));
+                  if (claims.webSessionId === session.id) await signOutBrowser();
+                  else setToast("Browser session revoked");
+                } catch (cause) {
+                  setError(cause instanceof Error ? cause.message : "Could not revoke browser access.");
+                }
               }}
+            />
+          )}
+          {drilldown && <ReportDrilldown title={drilldown.title} transactions={drilldown.transactions} rows={rows} catalog={catalog}
+            onClose={() => setDrilldown(null)} onSelect={(row) => { setDrilldown(null); setSelectedTransaction(rows.transactions?.find((transaction) => transaction.id === row.__sourceId) ?? row); }}
+          />}
+          {selectedTransaction && (
+            <TransactionDetail
+              row={selectedTransaction}
+              accounts={rows.accounts ?? []}
+              categories={rows.categories ?? []}
+              merchants={rows.merchants ?? []}
+              catalog={catalog}
+              onClose={() => setSelectedTransaction(null)}
+              onMap={() => setScreen("map", new URLSearchParams({ transaction: String(selectedTransaction.id) }).toString())}
+              onEdit={() => {
+                setEditing({ table: "transactions", row: selectedTransaction, original: selectedTransaction });
+                setSelectedTransaction(null);
+              }}
+              onDelete={() => { setSelectedTransaction(null); void deleteRow("transactions", selectedTransaction); }}
             />
           )}
           {selectedTable === "receipts" && (
@@ -785,47 +783,23 @@ export default function Dashboard({ initialScreen = "summary" }: { initialScreen
       </WorkspaceShell>
       {editing && (
         <RecordEditor
+          key={editing.table}
           catalog={catalog}
           table={editing.table}
           initial={editing.row}
           rows={rows}
           onClose={() => setEditing(null)}
+          onAddAccount={() => addRecord("accounts")}
           onSave={(row) => saveRow(editing.table, row, editing.original)}
           busy={busy}
+          saveError={error}
         />
       )}
-      {receiptUrl && (
-        <div
-          className="overlay"
-          onClick={() => {
-            URL.revokeObjectURL(receiptUrl);
-            setReceiptUrl("");
-          }}
-        >
-          <div
-            className="receipt-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              className="button"
-              onClick={() => {
-                URL.revokeObjectURL(receiptUrl);
-                setReceiptUrl("");
-              }}
-            >
-              Close
-            </button>
-            <Image
-              src={receiptUrl}
-              alt="Decrypted receipt"
-              width={900}
-              height={900}
-              unoptimized
-            />
-          </div>
-        </div>
-      )}
-      {toast && <div className="toast">{toast}</div>}
+      {receiptUrl && <Dialog className="receipt-modal" label="Receipt preview" onClose={closeReceipt}>
+        <button className="button" onClick={closeReceipt}>Close</button>
+        <Image src={receiptUrl} alt="Decrypted receipt" width={900} height={900} unoptimized />
+      </Dialog>}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </>
   );
 }

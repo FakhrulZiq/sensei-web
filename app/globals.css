@@ -1,11 +1,18 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
 
 :root {
   --ink: #202a26;
   --muted: #737d77;
   --line: #e8e9e5;
-  --paper: #f6f7f4;
+  --paper: #edf6ee;
   --surface: #fff;
   --green: #315e4a;
   --mint: #dcebe2;
@@ -175,7 +182,6 @@ button:disabled {
   color: var(--muted);
 }
 .page {
-  max-width: 1440px;
   margin: auto;
   padding: 34px clamp(22px, 4vw, 58px) 60px;
 }
@@ -247,7 +253,6 @@ button:disabled {
 }
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 20px;
   min-width: 0;
@@ -409,7 +414,6 @@ button:disabled {
   letter-spacing: 0.08em;
   color: #9aa19b;
   font-weight: 600;
-  background: #fafbf9;
   padding: 12px 18px;
   border-top: 1px solid #eff0ed;
   border-bottom: 1px solid #eff0ed;
@@ -616,7 +620,6 @@ button:disabled {
 .qr-box {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
   padding: 14px;
@@ -896,7 +899,7 @@ button:disabled {
 }
 .link-page {
   min-height: 100vh;
-  background: radial-gradient(ellipse at 50% 40%, #fff 0, #f6f7f4 65%);
+  background: var(--paper);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -906,7 +909,6 @@ button:disabled {
 .link-card {
   width: min(960px, 100%);
   background: white;
-  border: 1px solid var(--line);
   border-radius: 22px;
   padding: clamp(28px, 5vw, 64px);
   box-shadow: 0 18px 70px #263b2b0e;

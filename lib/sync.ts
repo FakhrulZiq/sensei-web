@@ -14,7 +14,9 @@ type Pulled = {
   serverUpdatedAt: string;
 };
 type Page = { records: Pulled[]; cursor: string | null; hasMore: boolean };
+// Weekly reset metadata is additive. Keep writes compatible with linked phones advertising v13.
 const SCHEMA_VERSION = 13;
+const MAX_READ_VERSION = 14;
 
 function randomId() {
   return crypto.randomUUID().replaceAll("-", "_");
@@ -40,12 +42,13 @@ export async function pullAll(
   force = false,
 ) {
   const meta = await (await import("./vault")).getMeta(uid);
-  let cursor = force
+  const replay = force || meta?.readerVersion !== MAX_READ_VERSION;
+  let cursor = replay
     ? null
     : ((meta?.cursor as string | null | undefined) ?? null);
   let hasMore = true;
   let applied = 0;
-  let unreadable = 0;
+  let unreadable = replay ? 0 : Number(meta?.unreadable) || 0;
   while (hasMore) {
     const page = await api<Page>("/sync/pull", {
       ...(cursor ? { cursor } : {}),
@@ -58,15 +61,16 @@ export async function pullAll(
         continue;
       }
       const table = record.table as TableName;
-      if (record.deleted || !record.envelope) {
+      if (record.schemaVersion > MAX_READ_VERSION) {
+        unreadable++;
+        continue;
+      }
+      if (record.deleted) {
         await removeRow(uid, table, record.recordId);
         applied++;
         continue;
       }
-      if (
-        record.schemaVersion > SCHEMA_VERSION ||
-        record.envelope.kid !== kid
-      ) {
+      if (!record.envelope || record.envelope.kid !== kid) {
         unreadable++;
         continue;
       }
@@ -89,9 +93,9 @@ export async function pullAll(
       }
     }
     for (const [table, rows] of batches) await saveRows(uid, table, rows);
-    cursor = page.cursor;
+    cursor = page.cursor ?? cursor;
     hasMore = page.hasMore;
-    await saveMeta(uid, { cursor, lastSyncAt: new Date().toISOString() });
+    if (!hasMore) await saveMeta(uid, { cursor, lastSyncAt: new Date().toISOString(), unreadable, readerVersion: MAX_READ_VERSION });
   }
   return { applied, unreadable };
 }

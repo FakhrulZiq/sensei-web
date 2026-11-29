@@ -26,18 +26,25 @@ export function findCatalogEntry(catalog: CatalogManifest, kind: "bank" | "brand
 const normaliseName = (value: string) =>
   value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** Resolve legacy merchants with no brand_id only when a catalog name matches exactly. */
-export function findBrandForMerchant(catalog: CatalogManifest, brandId: unknown, ...names: unknown[]) {
-  const linked = findCatalogEntry(catalog, "brand", brandId);
-  if (linked) return linked;
+function findByName(entries: CatalogEntry[], names: unknown[]) {
   for (const name of names) {
     if (typeof name !== "string") continue;
     const wanted = normaliseName(name);
     if (!wanted) continue;
-    const match = catalog.brands.find((entry) =>
+    const match = entries.find((entry) =>
       [entry.id, entry.name, entry.short, ...(entry.aliases ?? [])].some((candidate) => normaliseName(candidate) === wanted),
     );
     if (match) return match;
   }
   return null;
+}
+
+/** Older records may have a recognizable institution name but no catalog ID. */
+export function findBankForAccount(catalog: CatalogManifest, bankId: unknown, name: unknown) {
+  return findCatalogEntry(catalog, "bank", bankId) ?? findByName(catalog.banks, [bankId, name]);
+}
+
+/** Resolve legacy merchants only when a catalog name or alias matches exactly. */
+export function findBrandForMerchant(catalog: CatalogManifest, brandId: unknown, ...names: unknown[]) {
+  return findCatalogEntry(catalog, "brand", brandId) ?? findByName(catalog.brands, [brandId, ...names]);
 }
