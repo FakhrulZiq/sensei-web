@@ -146,7 +146,7 @@ export function RecordEditor({
             <option value="spend">Spending</option><option value="inflow">Income</option>
           </select>
         ) : field === "colour" && table === "categories" ? (
-          <input className="record-colour-picker" id={`record-${field}`} type="color" value={hexColour(form[field]) ?? "#007586"} onChange={(event) => setForm({ ...form, [field]: event.target.value })} />
+          <input className="record-colour-picker" id={`record-${field}`} type="color" value={hexColour(form[field]) ?? "#007f92"} onChange={(event) => setForm({ ...form, [field]: event.target.value })} />
         ) : field === "icon" && table === "categories" ? (
           <div className="catalog-select">
             <CategoryIcon row={form} />
