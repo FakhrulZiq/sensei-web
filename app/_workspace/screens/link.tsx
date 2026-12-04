@@ -29,7 +29,7 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
         <div className="link-intro">
           <div>
             <h1>Link your browser</h1>
-            <p className="subtitle">Browser access is included in Sen Sei Membership. Approve this browser from the SenSei app on your phone.</p>
+            <p className="subtitle">Browser access is included in SenSei Plus. Approve this browser from the SenSei app on your phone.</p>
           </div>
           <Image className="link-mascot" src="/illustrations/welcome.webp" width={180} height={180} alt="" unoptimized />
         </div>

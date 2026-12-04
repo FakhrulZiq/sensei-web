@@ -50,7 +50,7 @@ import { ProfileScreen } from "./_workspace/screens/profile";
 import { DevicesScreen } from "./_workspace/screens/devices";
 import { showReceipt } from "./_workspace/receipt";
 
-const MEMBERSHIP_REQUIRED = "Browser access requires Sen Sei Membership. Renew in the mobile app, then reload this page.";
+const MEMBERSHIP_REQUIRED = "Browser access requires SenSei Plus. Renew in the mobile app, then reload this page.";
 
 const EMPTY_ROWS: Row[] = [];
 const browserLabel = () => {
