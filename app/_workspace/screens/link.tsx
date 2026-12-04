@@ -29,7 +29,7 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
         <div className="link-intro">
           <div>
             <h1>Link your browser</h1>
-            <p className="subtitle">Open your SenSei accounts, activity and plans on the web. Approve this browser from the SenSei app on your phone.</p>
+            <p className="subtitle">Browser access is included in Sen Sei Membership. Approve this browser from the SenSei app on your phone.</p>
           </div>
           <Image className="link-mascot" src="/illustrations/welcome.webp" width={180} height={180} alt="" unoptimized />
         </div>
@@ -50,7 +50,7 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
             <div className="steps">
               <ol className="link-steps">
                 <li>Open SenSei on your phone.</li>
-                <li>Go to <strong>Backup &amp; sync</strong> and choose <strong>Link a browser</strong>.</li>
+                <li>Go to <strong>Profile → Device</strong> and choose <strong>Link a browser</strong>.</li>
                 <li>Scan the code and approve the link.</li>
               </ol>
               <p className="link-status" role="status">{approved ? linkMessage : expiredQr ? "Create a new code to continue." : refreshableQr ? "Refresh the code to try again." : "Waiting for approval on your phone."}</p>

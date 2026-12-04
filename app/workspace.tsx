@@ -50,6 +50,8 @@ import { ProfileScreen } from "./_workspace/screens/profile";
 import { DevicesScreen } from "./_workspace/screens/devices";
 import { showReceipt } from "./_workspace/receipt";
 
+const MEMBERSHIP_REQUIRED = "Browser access requires Sen Sei Membership. Renew in the mobile app, then reload this page.";
+
 const EMPTY_ROWS: Row[] = [];
 const browserLabel = () => {
   const agent = navigator.userAgent;
@@ -200,16 +202,19 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
             setLoading(false);
             return;
           }
-          setKey(stored);
+          await api("/subscriptions/browser");
           await pullAll(current.uid, stored.kid, stored.dek);
           await refreshRows(current.uid);
+          if (getBrowserAuth().currentUser?.uid !== current.uid) return;
+          setKey(stored);
           setProfile({
             displayName: current.displayName ?? "",
             photoUrl: current.photoURL ?? "",
           });
         } catch (e) {
-          const message =
-            e instanceof Error
+          const message = e instanceof ApiError && e.status === 403
+            ? MEMBERSHIP_REQUIRED
+            : e instanceof Error
               ? e.message
               : "Could not load the encrypted account.";
           setError(message);
@@ -269,10 +274,27 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
   }, [qr]);
   useEffect(() => {
     if (!user || !key) return;
+    let active = true;
+    const checkAccess = async () => {
+      try {
+        await api("/subscriptions/browser");
+      } catch (error) {
+        if (active && error instanceof ApiError && error.status === 403) {
+          setKey(null);
+          setRows({} as Record<TableName, Row[]>);
+          setError(MEMBERSHIP_REQUIRED);
+        }
+      }
+    };
     const timer = window.setInterval(() => {
-      void api("/users/me").catch(() => undefined);
+      void checkAccess();
     }, 30_000);
-    return () => window.clearInterval(timer);
+    window.addEventListener("focus", checkAccess);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkAccess);
+    };
   }, [user, key]);
 
   const selectedTable = screen !== "notifications" && TABLES.includes(screen as TableName)
@@ -333,10 +355,12 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
         const stored = current ? await getKey(current.uid) : null;
         if (current && stored) {
           setUser(current);
-          setKey(stored);
           setLoading(true);
+          await api("/subscriptions/browser");
           await pullAll(current.uid, stored.kid, stored.dek);
           await refreshRows(current.uid);
+          if (linkAttempt.current !== attempt || getBrowserAuth().currentUser?.uid !== current.uid) return;
+          setKey(stored);
           setLoading(false);
         }
         setQr("");
@@ -348,7 +372,8 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
       setLoading(false);
       setLinkMessage("");
       setError(
-        e instanceof Error ? e.message : "Could not link this browser.",
+        e instanceof ApiError && e.status === 403 ? MEMBERSHIP_REQUIRED
+          : e instanceof Error ? e.message : "Could not link this browser.",
       );
     }
   }, [refreshRows]);
@@ -545,7 +570,7 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
     setEditing({ table, row });
   };
 
-  if (!user || !key) return <LinkScreen loading={loading} error={error} qr={qr} linkMessage={linkMessage} refreshableQr={refreshableQr} expiredQr={expiredQr} secondsLeft={secondsLeft} refreshQr={refreshQr} cancelQr={cancelQr} />;
+  if (!user || !key) return <LinkScreen loading={loading} error={error} qr={qr} linkMessage={linkMessage} refreshableQr={refreshableQr} expiredQr={expiredQr} secondsLeft={secondsLeft} refreshQr={error === MEMBERSHIP_REQUIRED ? () => window.location.reload() : refreshQr} cancelQr={cancelQr} />;
 
   if (loading)
     return (
