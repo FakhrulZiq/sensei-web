@@ -51,7 +51,7 @@ export function PlanningDocumentScreen({ kind, settings, onSave, busy }: {
   const title = kind === "tax" ? "Tax organiser" : "Will organiser";
   const exportDocument = () => {
     const lines = documentFields[kind].map((field) => `<section><h2>${escapeHtml(field.label)}</h2><p>${escapeHtml(String(draft[field.key] ?? "—")).replaceAll("\n", "<br>")}</p></section>`).join("");
-    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>SenSei ${title}</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:760px;margin:48px auto;color:#161616}h1{font-size:32px}h2{font-size:15px;margin-bottom:4px}section{border-top:1px solid #ddd;padding:12px 0}p{white-space:normal;margin-top:0}</style><h1>SenSei ${title}</h1><p>Prepared ${escapeHtml(new Date().toLocaleDateString("en-MY"))}</p>${lines}<p>This is a personal information summary for review. It is not a tax filing or executed legal document.</p></html>`;
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>SakuTera ${title}</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:760px;margin:48px auto;color:#161616}h1{font-size:32px}h2{font-size:15px;margin-bottom:4px}section{border-top:1px solid #ddd;padding:12px 0}p{white-space:normal;margin-top:0}</style><h1>SakuTera ${title}</h1><p>Prepared ${escapeHtml(new Date().toLocaleDateString("en-MY"))}</p>${lines}<p>This is a personal information summary for review. It is not a tax filing or executed legal document.</p></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -94,7 +94,7 @@ export function PlanningDocumentScreen({ kind, settings, onSave, busy }: {
         </div>
         <p className="subtitle">{completed} of {fields.length} fields filled</p>
         <PlanningProgress label="Worksheet progress" amount={completed} target={fields.length} sensitive={false} />
-        <div className="planning-private-note"><UiIcon name="lock" size={17} /><p>Your answers sync as encrypted SenSei settings. The exported file is unencrypted, so save it somewhere you trust.</p></div>
+        <div className="planning-private-note"><UiIcon name="lock" size={17} /><p>Your answers sync as encrypted SakuTera settings. The exported file is unencrypted, so save it somewhere you trust.</p></div>
       </aside>
     </div>
   </>;

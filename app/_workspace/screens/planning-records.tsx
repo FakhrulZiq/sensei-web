@@ -176,7 +176,7 @@ export function PlanningRecordsScreen({ rows, busy, onSave, onTransaction }: {
             <button type="button" className="button" onClick={() => setSplitLines((lines) => [...lines, { category: "", amount: "" }])}>Add split line</button>
           </div>}
           {kind === "statement" && <p className="subtitle">Use a negative amount for money leaving the account. Exact matches use the account, date and signed amount.</p>}
-          {kind === "approval" && <p className="subtitle">Record a decision made outside SenSei. Reviewer names are entered by the account owner.</p>}
+          {kind === "approval" && <p className="subtitle">Record a decision made outside SakuTera. Reviewer names are entered by the account owner.</p>}
           {error && <p className="inline-error" role="alert">{error}</p>}
           <div className="report-actions"><button className="button primary" type="submit" disabled={busy}>Save record</button>{saved && <span className="planning-status" data-tone="positive" role="status">Record saved</span>}</div>
         </form>

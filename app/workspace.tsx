@@ -50,7 +50,7 @@ import { ProfileScreen } from "./_workspace/screens/profile";
 import { DevicesScreen } from "./_workspace/screens/devices";
 import { showReceipt } from "./_workspace/receipt";
 
-const MEMBERSHIP_REQUIRED = "Browser access requires SenSei Plus. Renew in the mobile app, then reload this page.";
+const MEMBERSHIP_REQUIRED = "Browser access requires SakuTera Plus. Renew in the mobile app, then reload this page.";
 
 const EMPTY_ROWS: Row[] = [];
 const browserLabel = () => {
@@ -336,7 +336,7 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
           setQr(image);
           setExpiresAt(expiry);
           setLinkNow(Date.now());
-          setLinkMessage("Scan this code with SenSei on your phone.");
+          setLinkMessage("Scan this code with SakuTera on your phone.");
         },
         (message) => { if (linkAttempt.current === attempt) setLinkMessage(message); },
         () => linkAttempt.current !== attempt,
@@ -576,7 +576,7 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
     return (
       <div className="loading-screen">
         <div className="brand">
-          <Image className="brand-mark" src="/sensei-mark.svg" alt="" width={32} height={32} unoptimized /> SenSei
+          <Image className="brand-mark" src="/sakutera-mark.svg" alt="" width={32} height={32} unoptimized /> SakuTera
         </div>
         <p>Unlocking your private dashboard…</p>
       </div>
@@ -740,7 +740,7 @@ export default function Dashboard({ initialScreen = "summary", initialEntityId }
               onDelete={async () => {
                 if (
                   !window.confirm(
-                    "Delete your SenSei cloud account data? This removes encrypted sync records, key envelopes, linked browsers, and kept receipts. Data on your phone remains.",
+                    "Delete your SakuTera cloud account data? This removes encrypted sync records, key envelopes, linked browsers, and kept receipts. Data on your phone remains.",
                   )
                 )
                   return;

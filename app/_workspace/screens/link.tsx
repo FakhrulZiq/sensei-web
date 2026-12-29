@@ -23,13 +23,13 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
   return (
     <div className="link-page">
       <header className="link-brand brand">
-        <Image className="brand-mark" src="/sensei-mark.svg" alt="" width={36} height={36} unoptimized /> SenSei
+        <Image className="brand-mark" src="/sakutera-mark.svg" alt="" width={36} height={36} unoptimized /> SakuTera
       </header>
       <main className="link-card">
         <div className="link-intro">
           <div>
             <h1>Link your browser</h1>
-            <p className="subtitle">Browser access is included in SenSei Plus. Approve this browser from the SenSei app on your phone.</p>
+            <p className="subtitle">Browser access is included in SakuTera Plus. Approve this browser from the SakuTera app on your phone.</p>
           </div>
           <Image className="link-mascot" src="/illustrations/welcome.webp" width={180} height={180} alt="" unoptimized />
         </div>
@@ -37,7 +37,7 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
         {qr ? (
           <div className="qr-layout">
             <div className={`qr-box${refreshableQr ? " expired" : ""}`}>
-              <Image src={qr} alt="One-time SenSei browser link QR code" width={256} height={256} unoptimized />
+              <Image src={qr} alt="One-time SakuTera browser link QR code" width={256} height={256} unoptimized />
               {refreshableQr && (
                 <div className="qr-expired-overlay">
                   <div className="qr-expired-content">
@@ -49,7 +49,7 @@ export function LinkScreen({ loading, error, qr, linkMessage, refreshableQr, exp
             </div>
             <div className="steps">
               <ol className="link-steps">
-                <li>Open SenSei on your phone.</li>
+                <li>Open SakuTera on your phone.</li>
                 <li>Go to <strong>Profile → Device</strong> and choose <strong>Link a browser</strong>.</li>
                 <li>Scan the code and approve the link.</li>
               </ol>

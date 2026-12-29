@@ -110,9 +110,9 @@ export function WorkspaceShell({
           </button>
           <button type="button" className="workspace-menu-button mobile-sidebar-toggle icon-button" aria-label="Open navigation"
             aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><UiIcon name="menu" size={20} /></button>
-          <ScreenLink screen="summary" onNavigate={navigate} className="workspace-wordmark" title="SenSei Home">
-            <Image src="/sensei-mark.svg" alt="" width={28} height={28} unoptimized />
-            <span>SenSei</span>
+          <ScreenLink screen="summary" onNavigate={navigate} className="workspace-wordmark" title="SakuTera Home">
+            <Image src="/sakutera-mark.svg" alt="" width={28} height={28} unoptimized />
+            <span>SakuTera</span>
           </ScreenLink>
           <span className="topbar-title">{planActive ? "Plan" : pageName}</span>
         </div>
@@ -161,7 +161,7 @@ export function WorkspaceShell({
       {menuOpen && <Dialog className="navigation-dialog" label="Workspace navigation" onClose={() => setMenuOpen(false)}>
         <div className="brand">
           <ScreenLink screen="summary" onNavigate={navigate} className="brand-link">
-            <Image className="brand-mark" src="/sensei-mark.svg" alt="" width={32} height={32} unoptimized /> SenSei
+            <Image className="brand-mark" src="/sakutera-mark.svg" alt="" width={32} height={32} unoptimized /> SakuTera
           </ScreenLink>
           <button type="button" className="icon-button" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><UiIcon name="close" /></button>
         </div>

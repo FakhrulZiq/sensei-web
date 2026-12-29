@@ -17,7 +17,7 @@ export function NotificationsScreen({ rows, busy, onRead }: {
 
   return (
     <>
-      <div className="page-head"><div><h1>Notifications</h1><p className="subtitle">Budget alerts, reminders and updates from SenSei.</p></div></div>
+      <div className="page-head"><div><h1>Notifications</h1><p className="subtitle">Budget alerts, reminders and updates from SakuTera.</p></div></div>
       <div className="filter-bar">
         <FilterPanel><FilterSelect label="Show" value={unreadOnly ? "unread" : "all"} onChange={(value) => setUnreadOnly(value === "unread")} options={[
           { value: "all", label: "All notifications" }, { value: "unread", label: `Unread (${rows.filter((row) => !row.read_at).length})` },
@@ -30,7 +30,7 @@ export function NotificationsScreen({ rows, busy, onRead }: {
               <li key={String(row.id)}>
                 <span className="inbox-icon"><UiIcon name="notifications" /></span>
                 <div className="inbox-message">
-                  <h2>{String(row.title || "SenSei update")}</h2>
+                  <h2>{String(row.title || "SakuTera update")}</h2>
                   {Boolean(row.body) && <p>{String(row.body)}</p>}
                   {Boolean(row.created_at) && <small>{dateLabel(row.created_at)}</small>}
                 </div>

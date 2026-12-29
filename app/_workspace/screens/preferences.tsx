@@ -40,7 +40,7 @@ export function PreferencesScreen({
           <div className="eyebrow">MAKE IT YOURS</div>
           <h1>Preferences</h1>
           <div className="subtitle">
-            Finance defaults that sync across your SenSei devices.
+            Finance defaults that sync across your SakuTera devices.
           </div>
         </div>
         <button className="button" onClick={() => onNavigate("devices")}>
@@ -78,12 +78,12 @@ export function PreferencesScreen({
         {!visible.length && (
           <div className="empty">
             No shared preferences have synced yet. Add one or change it in the
-            SenSei phone app.
+            SakuTera phone app.
           </div>
         )}
         {section === "Privacy" && <div className="banner">
           Phone-only controls such as biometrics, PIN, location capture, and
-          native notifications are managed in the SenSei app.
+          native notifications are managed in the SakuTera app.
         </div>}
         {section === "Privacy" && <div className="setting-row">
           <div>

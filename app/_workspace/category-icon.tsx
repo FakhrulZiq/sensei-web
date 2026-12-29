@@ -8,7 +8,7 @@ import type { CSSProperties } from "react";
 import { hexColour } from "./format";
 import type { Row } from "./types";
 
-// Keep the saved keys used by the category picker in SenSei mobile.
+// Keep the saved keys used by the category picker in SakuTera mobile.
 const icons = {
   restaurant: { label: "Dining", image: restaurant },
   car: { label: "Car", image: car },

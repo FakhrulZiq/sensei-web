@@ -17,7 +17,7 @@ export async function api<T>(
   method = body === undefined ? "GET" : "POST",
 ): Promise<T> {
   if (!API_URL)
-    throw new ApiError("Set NEXT_PUBLIC_API_URL to connect to SenSei.");
+    throw new ApiError("Set NEXT_PUBLIC_API_URL to connect to SakuTera.");
   const token = await getBrowserAuth().currentUser?.getIdToken();
   if (!token)
     throw new ApiError("This browser is not linked. Scan a new QR code.", 401);
@@ -34,7 +34,7 @@ export async function api<T>(
     });
   } catch {
     throw new ApiError(
-      "Could not reach the SenSei server. Check your connection.",
+      "Could not reach the SakuTera server. Check your connection.",
     );
   }
   if (!response.ok) {
@@ -65,7 +65,7 @@ export async function api<T>(
 
 export async function publicApi<T>(path: string, body?: unknown): Promise<T> {
   if (!API_URL)
-    throw new ApiError("Set NEXT_PUBLIC_API_URL to connect to SenSei.");
+    throw new ApiError("Set NEXT_PUBLIC_API_URL to connect to SakuTera.");
   const method = body === undefined ? "GET" : "POST";
   const response = await fetch(`${API_URL}${path}`, {
     method,

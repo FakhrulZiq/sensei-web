@@ -61,7 +61,7 @@ export function ProfileScreen({
         </section>
         <section className="card profile-danger">
           <h2 className="card-title">Delete cloud data</h2>
-          <p className="card-description">Permanently removes encrypted sync records, recovery keys, kept receipts and linked browsers from SenSei cloud storage.</p>
+          <p className="card-description">Permanently removes encrypted sync records, recovery keys, kept receipts and linked browsers from SakuTera cloud storage.</p>
           <button className="button danger" disabled={busy} onClick={onDelete}>Delete cloud account data</button>
         </section>
       </div>

@@ -3,8 +3,8 @@ import "./globals.css";
 import "./design-system.css";
 
 export const metadata: Metadata = {
-  title: "SenSei — Your money, clearly",
-  description: "A private, detailed view of your SenSei finances.",
+  title: "SakuTera — Your money, clearly",
+  description: "A private, detailed view of your SakuTera finances.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
